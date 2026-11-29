@@ -198,7 +198,9 @@ Query the event log with filters.
   correlation_id?: string,
   agent?: string,
   severity?: "DEBUG" | "INFO" | "WARN" | "ERROR" | "CRITICAL",
-  limit?: number
+  limit?: number,          // 1-1000, default 50, newest kept
+  since?: string,          // ISO 8601, inclusive
+  until?: string           // ISO 8601, inclusive
 }
 
 // Output

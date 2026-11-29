@@ -109,8 +109,17 @@ export class MonitoringTools {
       // A whole number from 1 to 1000. 0 used to be turned into 50 below ("|| 50"), a negative
       // number returned nothing, and 2.5 was cut to 2; the event log keeps up to 10000 events.
       limit: z.number().int().min(1).max(1000).optional().default(50)
-        .describe('Maximum number of events to return (1-1000, newest kept)')
-    })
+        .describe('Maximum number of events to return (1-1000, newest kept)'),
+      // The description promised a time range, but the tool had no way to ask for one even
+      // though the event log already filters on it.
+      since: z.string().datetime({ offset: true }).optional()
+        .describe('Only events at or after this ISO 8601 time, e.g. 2026-01-15T10:00:00Z'),
+      until: z.string().datetime({ offset: true }).optional()
+        .describe('Only events at or before this ISO 8601 time')
+    }).refine(
+      v => v.since === undefined || v.until === undefined || Date.parse(v.since) <= Date.parse(v.until),
+      { message: 'since must not be later than until', path: ['since'] }
+    )
   })
   @Widget('event-log-viewer')
   async getEventLog(
@@ -119,19 +128,25 @@ export class MonitoringTools {
       agent?: string;
       severity?: string;
       limit?: number;
+      since?: string;
+      until?: string;
     },
     ctx: ExecutionContext
   ) {
     ctx.logger.info('Querying event log', {
       correlationId: input.correlation_id,
       agent: input.agent,
-      severity: input.severity
+      severity: input.severity,
+      since: input.since,
+      until: input.until
     });
 
     const events = await this.eventLogService.query({
       correlationId: input.correlation_id,
       agent: input.agent,
       severity: input.severity,
+      startTime: input.since === undefined ? undefined : Date.parse(input.since),
+      endTime: input.until === undefined ? undefined : Date.parse(input.until),
       limit: input.limit ?? 50
     });
 
