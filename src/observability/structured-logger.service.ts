@@ -9,6 +9,26 @@ import { Injectable } from '@nitrostack/core';
 import type { LogContext, StructuredLog } from './observability.types.js';
 import { randomUUID } from 'crypto';
 
+/**
+ * JSON for one log line that never throws. Plain JSON.stringify throws on a BigInt (a byte
+ * count, a cost in micro-units) or on metadata that refers back to itself (an error with a
+ * cause loop, a request object), and that exception escaped from log() into the caller: the
+ * tool failed because its log line could not be written. BigInts are written as strings and a
+ * reference back to an enclosing object as "[Circular]"; the same object twice side by side is
+ * still written out both times.
+ */
+function toJsonLine(value: unknown): string {
+  const ancestors: unknown[] = [];
+  return JSON.stringify(value, function (this: unknown, _key: string, v: unknown) {
+    if (typeof v === 'bigint') return v.toString();
+    if (typeof v !== 'object' || v === null) return v;
+    while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) ancestors.pop();
+    if (ancestors.includes(v)) return '[Circular]';
+    ancestors.push(v);
+    return v;
+  });
+}
+
 @Injectable()
 export class StructuredLoggerService {
   private correlationIdStack: string[] = [];
@@ -111,7 +131,7 @@ export class StructuredLoggerService {
     // Emit to stderr as newline-delimited JSON for log aggregators. Never stdout: over the
     // STDIO transport stdout carries the MCP JSON-RPC stream, and a log line written there
     // reaches the client as a malformed protocol message.
-    console.error(JSON.stringify(log));
+    console.error(toJsonLine(log));
 
     return log;
   }

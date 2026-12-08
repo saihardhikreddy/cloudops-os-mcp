@@ -23,6 +23,22 @@ describe('StructuredLoggerService', () => {
     expect(levels).toEqual(['DEBUG', 'INFO', 'WARN', 'ERROR', 'CRITICAL']);
   });
 
+  it('does not throw on BigInt or self-referencing metadata', () => {
+    const logger = new StructuredLoggerService();
+    const request: Record<string, unknown> = { id: 'r1' };
+    request.self = request;
+    const shared = { region: 'ap-south-1' };
+    expect(() => logger.info('cost', {
+      metadata: { request, a: shared, b: shared },
+      metrics: { bytes: 2n ** 64n },
+    })).not.toThrow();
+    const line = JSON.parse(err.mock.calls[0][0]);
+    expect(line.metrics.bytes).toBe('18446744073709551616');
+    expect(line.metadata.request).toEqual({ id: 'r1', self: '[Circular]' });
+    expect(line.metadata.a).toEqual(shared);
+    expect(line.metadata.b).toEqual(shared);
+  });
+
   it('keeps metadata, metrics and the error', () => {
     const logger = new StructuredLoggerService();
     const log = logger.warn('slow plan', {
