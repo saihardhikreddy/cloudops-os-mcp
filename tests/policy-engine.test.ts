@@ -1,7 +1,7 @@
 /**
  * Unit tests for the HCL resource extractor and the Rego-lite fallback.
  */
-import { extractResources, runRegoLite, stripTrailingComment } from '../src/modules/terraform/policy.engine.js';
+import { extractResources, runRegoLite, stripRegoComment, stripTrailingComment } from '../src/modules/terraform/policy.engine.js';
 
 describe('HCL resource extraction', () => {
   it('ignores trailing comments on attribute lines', () => {
@@ -119,5 +119,37 @@ describe('Rego-lite != on a missing attribute', () => {
     const { messages, rulesEvaluated } = runRegoLite(extractResources(hcl), rego);
     expect(rulesEvaluated).toBe(1);
     expect(messages).toEqual(['acl must be private (resource: aws_s3_bucket.public)']);
+  });
+});
+
+describe('Rego-lite comments inside a rule', () => {
+  const hcl = [
+    'resource "aws_instance" "web" {',
+    '  associate_public_ip_address = true',
+    '}',
+    'resource "aws_instance" "worker" {',
+    '  associate_public_ip_address = false',
+    '}',
+  ].join('\n');
+  const rego = [
+    'deny[msg] {',
+    '  # instances must stay in private subnets',
+    '  input.resource.type == "aws_instance"',
+    '  input.resource.associate_public_ip_address == true # set by the module default',
+    '  msg := "no public IPs (#6)"',
+    '}',
+  ].join('\n');
+
+  it('are ignored instead of making the rule unsupported', () => {
+    const { messages, rulesEvaluated, rulesSkipped } = runRegoLite(extractResources(hcl), rego);
+    expect(rulesSkipped).toBe(0);
+    expect(rulesEvaluated).toBe(1);
+    expect(messages).toEqual(['no public IPs (#6) (resource: aws_instance.web)']);
+  });
+
+  it('keep a # that is inside a string', () => {
+    expect(stripRegoComment('msg := "rule #6" # why')).toBe('msg := "rule #6"');
+    expect(stripRegoComment('  # whole line')).toBe('');
+    expect(stripRegoComment('x == `a#b`')).toBe('x == `a#b`');
   });
 });

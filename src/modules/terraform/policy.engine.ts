@@ -186,6 +186,23 @@ function collectDenies(node: any, out: string[]): void {
   }
 }
 
+/** Drop a `#` comment from one Rego statement, ignoring `#` inside quoted strings. */
+export function stripRegoComment(statement: string): string {
+  let quote: string | null = null;
+  for (let k = 0; k < statement.length; k++) {
+    const ch = statement[k];
+    if (quote) {
+      if (ch === '\\' && quote === '"') k++;
+      else if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === '`') {
+      quote = ch;
+    } else if (ch === '#') {
+      return statement.slice(0, k).trim();
+    }
+  }
+  return statement.trim();
+}
+
 /**
  * Rego-lite fallback: extracts `deny[msg] { ... }` (or `deny contains msg if { ... }`) rule bodies and
  * evaluates a restricted grammar of conditions against extracted
@@ -205,7 +222,9 @@ export function runRegoLite(resources: ParsedResource[], regoSource: string): { 
 
   while ((rm = ruleRegex.exec(regoSource)) !== null) {
     const body = rm[1];
-    const statements = body.split(/[\n;]/).map(s => s.trim()).filter(Boolean);
+    // A `# comment` line inside a rule is not a condition. Reading it as one marked the
+    // whole rule as unsupported, so a commented rule was skipped and never flagged anything.
+    const statements = body.split(/[\n;]/).map(stripRegoComment).filter(Boolean);
     const msgLine = statements.find(s => /^msg\s*(:=|=)/.test(s));
     let msgTemplate = 'Rego policy violation detected';
     if (msgLine) {
