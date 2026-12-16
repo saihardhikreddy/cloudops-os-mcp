@@ -56,6 +56,26 @@ export function stripTrailingComment(value: string): string {
 }
 
 /**
+ * Opening minus closing braces on a line of HCL, leaving out braces inside quoted
+ * strings and in a trailing `#` or `//` comment. A comment such as
+ * `# closes the bucket }` used to end the resource block early, and the
+ * attributes after it were lost.
+ */
+export function braceDelta(line: string): number {
+  const code = stripTrailingComment(line);
+  let depth = 0;
+  let inString = false;
+  for (let k = 0; k < code.length; k++) {
+    const ch = code[k];
+    if (ch === '\\' && inString) { k++; continue; }
+    if (ch === '"') inString = !inString;
+    else if (!inString && ch === '{') depth++;
+    else if (!inString && ch === '}') depth--;
+  }
+  return depth;
+}
+
+/**
  * Very small, dependency-free HCL resource-block extractor. It is not a
  * full HCL2 AST parser (that's flagged as future work in the build
  * strategy doc), but it reliably captures `resource "type" "name" { ... }`
@@ -76,7 +96,7 @@ export function extractResources(hcl: string): ParsedResource[] {
       // `{ acl = "private" }` closes on the same line. Ignoring them made the block run on
       // and swallow the resources after it.
       const rest = lines[i].slice((match.index ?? 0) + match[0].length);
-      let depth = 1 + (rest.match(/\{/g) || []).length - (rest.match(/\}/g) || []).length;
+      let depth = 1 + braceDelta(rest);
       let j = i + 1;
       const bodyLines: string[] = [];
       const oneLine = depth <= 0;
@@ -85,9 +105,7 @@ export function extractResources(hcl: string): ParsedResource[] {
         if (inline) bodyLines.push(inline);
       }
       while (j < lines.length && depth > 0) {
-        const opens = (lines[j].match(/\{/g) || []).length;
-        const closes = (lines[j].match(/\}/g) || []).length;
-        depth += opens - closes;
+        depth += braceDelta(lines[j]);
         if (depth > 0) bodyLines.push(lines[j]);
         j++;
       }

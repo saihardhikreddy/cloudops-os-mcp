@@ -1,7 +1,7 @@
 /**
  * Unit tests for the HCL resource extractor and the Rego-lite fallback.
  */
-import { extractResources, runRegoLite, stripRegoComment, stripTrailingComment } from '../src/modules/terraform/policy.engine.js';
+import { braceDelta, extractResources, runRegoLite, stripRegoComment, stripTrailingComment } from '../src/modules/terraform/policy.engine.js';
 
 describe('HCL resource extraction', () => {
   it('ignores trailing comments on attribute lines', () => {
@@ -151,5 +151,31 @@ describe('Rego-lite comments inside a rule', () => {
     expect(stripRegoComment('msg := "rule #6" # why')).toBe('msg := "rule #6"');
     expect(stripRegoComment('  # whole line')).toBe('');
     expect(stripRegoComment('x == `a#b`')).toBe('x == `a#b`');
+  });
+});
+
+describe('braces in comments and strings', () => {
+  it('do not end a resource block early', () => {
+    const hcl = [
+      'resource "aws_s3_bucket" "logs" {',
+      '  # old layout: tags { env = "dev" }  }',
+      '  bucket = "logs-${var.env}"',
+      '  acl    = "public-read" // was "private" }',
+      '}',
+      'resource "aws_instance" "web" {',
+      '  instance_type = "m5.large"',
+      '}',
+    ].join('\n');
+    const res = extractResources(hcl);
+    expect(res.map(r => `${r.type}.${r.name}`)).toEqual(['aws_s3_bucket.logs', 'aws_instance.web']);
+    expect(res[0].attrs).toEqual({ bucket: 'logs-${var.env}', acl: 'public-read' });
+    expect(res[0].lineEnd).toBe(5);
+    expect(res[1].lineStart).toBe(6);
+  });
+
+  it('are left out of the brace count', () => {
+    expect(braceDelta('tags = {')).toBe(1);
+    expect(braceDelta('name = "}{" # }')).toBe(0);
+    expect(braceDelta('}  // end }')).toBe(-1);
   });
 });
