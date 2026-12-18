@@ -16,11 +16,16 @@ export class EventLogServiceImpl implements EventLogService {
   private indexByCorrelationId: Map<string, EventLogEntry[]> = new Map();
   private indexByAgent: Map<string, EventLogEntry[]> = new Map();
 
-  async append(entry: EventLogEntry): Promise<string> {
-    // Ensure entry has an ID
-    if (!entry.id) {
-      entry.id = randomUUID();
-    }
+  async append(input: EventLogEntry): Promise<string> {
+    // Store a frozen copy, not the caller's object. The log used to keep the object it was
+    // given (and wrote the new id into it), so a caller that reused or changed that object
+    // afterwards, or a reader that edited an entry returned by query(), rewrote the
+    // "append-only" audit trail; appending one object twice also gave two entries one id.
+    const entry: EventLogEntry = Object.freeze({
+      ...input,
+      id: input.id || randomUUID(),
+      ...(input.metadata ? { metadata: Object.freeze({ ...input.metadata }) } : {}),
+    });
 
     // Add to main log
     this.events.push(entry);

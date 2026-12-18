@@ -70,4 +70,19 @@ describe('EventLogService', () => {
     expect(await log.query({ correlationId: 'first' })).toEqual([]);
     expect(log.getStats()).toMatchObject({ totalEvents: 3, correlationIds: 1, agents: 1 });
   });
+
+  it('keeps its own copy of each entry', async () => {
+    const log = new EventLogServiceImpl();
+    const e = { ...entry('t', 'A'), metadata: { cost: 1 } };
+    const first = await log.append(e);
+    expect(e.id).toBe('');                       // the caller's object is left alone
+    e.message = 'rewritten';
+    e.metadata.cost = 99;
+    const second = await log.append(e);          // the same object appended again
+    expect(second).not.toBe(first);
+    const [a, b] = await log.query({ correlationId: 't' });
+    expect(a).toMatchObject({ id: first, message: 'A t', metadata: { cost: 1 } });
+    expect(b).toMatchObject({ id: second, message: 'rewritten', metadata: { cost: 99 } });
+    expect(Object.isFrozen(a) && Object.isFrozen(a.metadata)).toBe(true);
+  });
 });
