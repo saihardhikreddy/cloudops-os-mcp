@@ -76,6 +76,40 @@ export function braceDelta(line: string): number {
 }
 
 /**
+ * HCL with every `/* ... *\/` block comment blanked out, newlines kept so line numbers
+ * still match the source. Markers inside quoted strings and after `#` or `//` don't open
+ * one. A resource commented out this way (a common way to park one) used to be extracted
+ * and judged as live, so policies flagged code that Terraform never runs.
+ */
+export function blankBlockComments(hcl: string): string {
+  let out = '';
+  let k = 0;
+  let inString = false;
+  while (k < hcl.length) {
+    const ch = hcl[k];
+    if (inString) {
+      out += ch;
+      if (ch === '\\' && k + 1 < hcl.length) { out += hcl[k + 1]; k += 2; continue; }
+      if (ch === '"' || ch === '\n') inString = false;
+      k++;
+    } else if (ch === '"') {
+      inString = true; out += ch; k++;
+    } else if (ch === '#' || (ch === '/' && hcl[k + 1] === '/')) {
+      const end = hcl.indexOf('\n', k);
+      const stop = end === -1 ? hcl.length : end;
+      out += hcl.slice(k, stop); k = stop;
+    } else if (ch === '/' && hcl[k + 1] === '*') {
+      const end = hcl.indexOf('*/', k + 2);
+      const stop = end === -1 ? hcl.length : end + 2;
+      out += hcl.slice(k, stop).replace(/[^\n]/g, ' '); k = stop;
+    } else {
+      out += ch; k++;
+    }
+  }
+  return out;
+}
+
+/**
  * Very small, dependency-free HCL resource-block extractor. It is not a
  * full HCL2 AST parser (that's flagged as future work in the build
  * strategy doc), but it reliably captures `resource "type" "name" { ... }`
@@ -84,7 +118,7 @@ export function braceDelta(line: string): number {
  */
 export function extractResources(hcl: string): ParsedResource[] {
   const resources: ParsedResource[] = [];
-  const lines = hcl.split('\n');
+  const lines = blankBlockComments(hcl).split('\n');
   const headerRegex = /^\s*resource\s+"([^"]+)"\s+"([^"]+)"\s*\{/;
 
   let i = 0;

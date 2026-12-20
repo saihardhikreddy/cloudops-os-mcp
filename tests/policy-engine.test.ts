@@ -1,7 +1,7 @@
 /**
  * Unit tests for the HCL resource extractor and the Rego-lite fallback.
  */
-import { braceDelta, extractResources, runRegoLite, stripRegoComment, stripTrailingComment } from '../src/modules/terraform/policy.engine.js';
+import { blankBlockComments, braceDelta, extractResources, runRegoLite, stripRegoComment, stripTrailingComment } from '../src/modules/terraform/policy.engine.js';
 
 describe('HCL resource extraction', () => {
   it('ignores trailing comments on attribute lines', () => {
@@ -177,5 +177,31 @@ describe('braces in comments and strings', () => {
     expect(braceDelta('tags = {')).toBe(1);
     expect(braceDelta('name = "}{" # }')).toBe(0);
     expect(braceDelta('}  // end }')).toBe(-1);
+  });
+});
+
+describe('HCL block comments', () => {
+  it('hide a commented-out resource and attribute, keeping line numbers', () => {
+    const hcl = [
+      '/* parked until the migration',
+      'resource "aws_s3_bucket" "old" {',
+      '  acl = "public-read"',
+      '}',
+      '*/',
+      'resource "aws_s3_bucket" "logs" {',
+      '  acl = "private" /* was "public-read" */',
+      '  /* tags = { a = "}" } */ versioning = true',
+      '}',
+    ].join('\n');
+    const res = extractResources(hcl);
+    expect(res.map(r => r.name)).toEqual(['logs']);
+    expect(res[0].attrs).toEqual({ acl: 'private', versioning: 'true' });
+    expect(res[0].lineStart).toBe(6);
+    expect(res[0].lineEnd).toBe(9);
+  });
+
+  it('are not opened by markers in strings or line comments', () => {
+    expect(blankBlockComments('path = "/*.log" # /* not a comment\nx = 1')).toBe('path = "/*.log" # /* not a comment\nx = 1');
+    expect(blankBlockComments('a /* b\nc */ d')).toBe('a     \n     d');
   });
 });
