@@ -85,10 +85,12 @@ export class MessageBrokerService implements MessageBroker {
   }
 
   getHistory(channel: string, limit: number = 100): EventLogEntry[] {
-    // slice(-0) is the whole array, so a limit of 0 used to return all 1000 messages.
-    if (!(limit > 0)) return [];
+    // slice(-0) is the whole array, so a limit of 0 used to return all 1000 messages. Floor
+    // before the check: a fraction such as 0.5 passed "limit > 0", floored to 0 and so did too.
+    const n = Math.floor(limit);
+    if (!(n > 0)) return [];
     const history = this.messageHistory.get(channel) || [];
-    return history.slice(-Math.floor(limit));
+    return history.slice(-n);
   }
 
   async close(): Promise<void> {

@@ -20,6 +20,9 @@ describe('MessageBrokerService', () => {
     expect(b.getHistory('ch', 2).map(m => m.id)).toEqual(['3', '4']);
     expect(b.getHistory('ch', 0)).toEqual([]);
     expect(b.getHistory('ch', -3)).toEqual([]);
+    expect(b.getHistory('ch', 0.5)).toEqual([]);  // floors to 0, used to return all of it
+    expect(b.getHistory('ch', NaN)).toEqual([]);
+    expect(b.getHistory('ch', 2.9).map(m => m.id)).toEqual(['3', '4']);
     expect(b.getHistory('ch').length).toBe(5);
   });
 
