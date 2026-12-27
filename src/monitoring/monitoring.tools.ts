@@ -31,7 +31,9 @@ export class MonitoringTools {
 
     const allStates = this.agentStateService.getAllAgentStates();
     // An unknown id used to crash with "Cannot read properties of undefined (reading 'state')".
-    if (input.agent_id && !(input.agent_id in allStates)) {
+    // Own keys only: `in` also finds what every object inherits, so "constructor" or "toString"
+    // passed the check and then failed with "RangeError: Invalid time value".
+    if (input.agent_id && !Object.prototype.hasOwnProperty.call(allStates, input.agent_id)) {
       throw new Error(
         `Unknown agent "${input.agent_id}". Known agents: ${Object.keys(allStates).join(', ')}`
       );

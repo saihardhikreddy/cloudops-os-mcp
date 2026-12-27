@@ -40,6 +40,13 @@ describe('MonitoringTools.getAgentStatus', () => {
       `Unknown agent "Nope". Known agents: ${all.agents.map(a => a.id).join(', ')}`
     );
   });
+
+  it('treats names every object inherits as unknown agents too', async () => {
+    const tools = setup();
+    for (const id of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      await expect(tools.getAgentStatus({ agent_id: id }, ctx)).rejects.toThrow(`Unknown agent "${id}"`);
+    }
+  });
 });
 
 describe('get_event_log input', () => {
