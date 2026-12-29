@@ -111,6 +111,15 @@ export class AgentStateService {
    * Successes count too: before, only a failure updated the rate, so a degraded agent's
    * rate never fell, while any single success silently cleared the degraded state.
    */
+  /**
+   * The task that just ended is no longer the agent's current task. It used to stay there, so
+   * an idle agent's status still named the last task it ran (or one that failed) as running.
+   */
+  private finishTask(state: AgentExecutionState, taskId: string): void {
+    state.activeCount = Math.max(0, state.activeCount - 1);
+    if (state.currentTaskId === taskId || state.activeCount === 0) state.currentTaskId = undefined;
+  }
+
   private refreshHealth(state: AgentExecutionState, metrics: AgentMetrics): void {
     const total = metrics.totalProcessed + metrics.totalFailed;
     state.errorRate = total > 0 ? metrics.totalFailed / total : 0;
@@ -137,7 +146,7 @@ export class AgentStateService {
     const metrics = this.agentMetrics.get(agentId);
 
     if (state && metrics) {
-      state.activeCount = Math.max(0, state.activeCount - 1);
+      this.finishTask(state, taskId);
       state.totalProcessed++;
       metrics.totalProcessed++;
       metrics.latencies.push(latencyMs);
@@ -164,7 +173,7 @@ export class AgentStateService {
     const metrics = this.agentMetrics.get(agentId);
 
     if (state && metrics) {
-      state.activeCount = Math.max(0, state.activeCount - 1);
+      this.finishTask(state, taskId);
       state.totalFailed++;
       metrics.totalFailed++;
 

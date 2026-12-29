@@ -23,6 +23,21 @@ describe('AgentStateService', () => {
     expect(s.getAgentState('Release')!.state).toBe('idle');
   });
 
+  it('a finished or failed task is no longer reported as the current one', () => {
+    const s = service();
+    s.startExecution('Release', 't1');
+    expect(s.getAgentState('Release')!.currentTaskId).toBe('t1');
+    s.completeExecution('Release', 't1', 40);
+    expect(s.getAgentState('Release')!.currentTaskId).toBeUndefined();
+
+    s.startExecution('Release', 'a');
+    s.startExecution('Release', 'b');
+    s.failExecution('Release', 'a', 'boom');  // b is still running and still current
+    expect(s.getAgentState('Release')!.currentTaskId).toBe('b');
+    s.completeExecution('Release', 'b', 10);
+    expect(s.getAgentState('Release')!.currentTaskId).toBeUndefined();
+  });
+
   it('queuing a task keeps an executing or degraded agent in that state', () => {
     const s = service();
     s.enqueueTask('Release', 't1');
