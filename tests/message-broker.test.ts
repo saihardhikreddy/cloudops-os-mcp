@@ -72,4 +72,19 @@ describe('MessageBrokerService', () => {
     expect(got).toEqual(['1']);
     expect(b.getChannels()).toEqual(['ch']);
   });
+
+  it('the same handler subscribed twice is two subscriptions', async () => {
+    const b = new MessageBrokerService();
+    const got: string[] = [];
+    const handler = (m: EventLogEntry) => { got.push(m.id); };
+    const offA = b.subscribe('ch', handler);
+    const offB = b.subscribe('ch', handler);
+    await b.publish('ch', msg(1));
+    expect(got).toEqual(['1', '1']);
+    offA();                                  // one component leaves; the other still listens
+    await b.publish('ch', msg(2));
+    expect(got).toEqual(['1', '1', '2']);
+    offB();
+    expect(b.getChannels()).toEqual([]);
+  });
 });

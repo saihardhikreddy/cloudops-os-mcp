@@ -9,10 +9,14 @@ import { Injectable } from '@nitrostack/core';
 import type { MessageBroker, EventLogEntry } from './realtime.types.js';
 
 type SubscriptionHandler = (msg: EventLogEntry) => void | Promise<void>;
+// One object per subscribe() call. The set used to hold the handlers themselves, so the same
+// function subscribed twice was stored once: it got each message once, and the first
+// unsubscribe also ended the second subscription.
+type Subscription = { handler: SubscriptionHandler };
 
 @Injectable()
 export class MessageBrokerService implements MessageBroker {
-  private subscriptions: Map<string, Set<SubscriptionHandler>> = new Map();
+  private subscriptions: Map<string, Set<Subscription>> = new Map();
   private messageHistory: Map<string, EventLogEntry[]> = new Map();
   private readonly maxHistoryPerChannel = 1000;
 
@@ -29,8 +33,8 @@ export class MessageBrokerService implements MessageBroker {
 
     // Dispatch to a snapshot of the subscribers: a handler that subscribes another one to
     // this channel used to have the newcomer called with the same message straight away.
-    const handlers = Array.from(this.subscriptions.get(channel) ?? []);
-    for (const handler of handlers) {
+    const subs = Array.from(this.subscriptions.get(channel) ?? []);
+    for (const { handler } of subs) {
       try {
         const result: unknown = handler(message);
         // An async handler's rejection escaped the try/catch as an unhandled rejection,
@@ -61,7 +65,8 @@ export class MessageBrokerService implements MessageBroker {
     if (!this.subscriptions.has(channel)) {
       this.subscriptions.set(channel, new Set());
     }
-    this.subscriptions.get(channel)!.add(handler);
+    const sub: Subscription = { handler };
+    this.subscriptions.get(channel)!.add(sub);
 
     // Return unsubscribe function. It works once: calling it a second time (say from a cleanup
     // that runs twice) used to remove the same handler again, even after it had been
@@ -70,10 +75,10 @@ export class MessageBrokerService implements MessageBroker {
     return () => {
       if (!active) return;
       active = false;
-      const handlers = this.subscriptions.get(channel);
-      if (handlers) {
-        handlers.delete(handler);
-        if (handlers.size === 0) {
+      const subs = this.subscriptions.get(channel);
+      if (subs) {
+        subs.delete(sub);
+        if (subs.size === 0) {
           this.subscriptions.delete(channel);
         }
       }
